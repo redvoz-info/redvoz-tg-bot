@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 TIMEZONE = ZoneInfo("Europe/Belgrade")
 
 # Базовый URL сырых JSON-файлов основного репозитория с расписаниями и статусами
-DATA_BASE_URL = "https://raw.githubusercontent.com/srbvozinfo/srbvoz_bot/main/data"
+DATA_BASE_URL = "https://raw.githubusercontent.com/redvoz-info/rs/main/data"
 DATA_URLS = {
     "bg_voz": f"{DATA_BASE_URL}/schedule/bg_voz.json",
     "soko_regio": f"{DATA_BASE_URL}/schedule/soko_regio.json",
@@ -99,7 +99,12 @@ MODE_TITLES = {
     "sr": "⚡ Соко / Регио",
 }
 
-app = FastAPI(title="srbvoz_red_bot")
+START_DISCLAIMER = (
+    "<i>Независимый сервис для пассажиров. "
+    "Не является официальным ботом «Srbijavoz» a.d.</i>"
+)
+
+app = FastAPI(title="redvoz-tg-bot")
 
 
 def _get_tg_token() -> str:
@@ -311,14 +316,18 @@ def build_two_col_keyboard(buttons: list[dict[str, str]]) -> list[list[dict[str,
     return rows
 
 
-def build_home_view(force_refresh: bool = False) -> tuple[str, dict[str, Any]]:
+def build_home_view(
+    force_refresh: bool = False, include_disclaimer: bool = False
+) -> tuple[str, dict[str, Any]]:
     # Если soko_regio.json пустой — сразу открываем выбор станции отправления БГ:ВОЗ
     soko_schedule = fetch_json("soko_regio", force_refresh=force_refresh)
     if soko_schedule:
         text = (
-            "🚆 <b>Расписание поездов Srbijavoz</b>\n\n"
+            "🚆 <b>RED VOZ • Расписание поездов</b>\n\n"
             "Выберите категорию поездов:"
         )
+        if include_disclaimer:
+            text += f"\n\n{START_DISCLAIMER}"
         keyboard = {
             "inline_keyboard": [
                 [{"text": MODE_TITLES["bg"], "callback_data": "m:bg"}],
@@ -327,15 +336,21 @@ def build_home_view(force_refresh: bool = False) -> tuple[str, dict[str, Any]]:
         }
         return text, keyboard
 
-    return build_departure_view("bg", force_refresh=force_refresh)
+    return build_departure_view(
+        "bg", force_refresh=force_refresh, include_disclaimer=include_disclaimer
+    )
 
 
-def build_departure_view(mode: str, force_refresh: bool = False) -> tuple[str, dict[str, Any]]:
+def build_departure_view(
+    mode: str, force_refresh: bool = False, include_disclaimer: bool = False
+) -> tuple[str, dict[str, Any]]:
     schedule = get_schedule(mode, force_refresh=force_refresh)
     stations = get_ordered_stations(schedule, mode)
 
     if not stations:
         text = "⚠️ Расписание временно недоступно. Попробуйте обновить чуть позже."
+        if include_disclaimer:
+            text += f"\n\n{START_DISCLAIMER}"
         keyboard = {
             "inline_keyboard": [[{"text": "🏠 В начало", "callback_data": "home"}]]
         }
@@ -353,9 +368,11 @@ def build_departure_view(mode: str, force_refresh: bool = False) -> tuple[str, d
 
     title = MODE_TITLES.get(mode, MODE_TITLES["bg"])
     text = (
-        f"<b>{title}</b>\n"
+        f"<b>RED VOZ • {title}</b>\n"
         "Шаг 1/2: выберите станцию <b>отправления</b>:"
     )
+    if include_disclaimer:
+        text += f"\n\n{START_DISCLAIMER}"
     return text, {"inline_keyboard": rows}
 
 
@@ -382,12 +399,12 @@ def build_arrival_view(
     title = MODE_TITLES.get(mode, MODE_TITLES["bg"])
     if not buttons:
         text = (
-            f"<b>{title}</b>\n"
+            f"<b>RED VOZ • {title}</b>\n"
             f"От станции <b>{html.escape(from_station)}</b> нет прямых рейсов отправления."
         )
     else:
         text = (
-            f"<b>{title}</b>\n"
+            f"<b>RED VOZ • {title}</b>\n"
             f"Отправление: <b>{html.escape(from_station)}</b>\n"
             "Шаг 2/2: выберите станцию <b>прибытия</b>:"
         )
@@ -568,7 +585,7 @@ def handle_message(message: dict[str, Any]):
         return
 
     if text_in.startswith("/start") or text_in in ("🏠 В начало", "/help"):
-        text, markup = build_home_view()
+        text, markup = build_home_view(include_disclaimer=True)
         send_message(chat_id, text, markup)
 
 
@@ -582,7 +599,7 @@ def process_update(update: dict[str, Any]):
 @app.get("/")
 @app.get("/api/webhook")
 async def healthcheck():
-    return JSONResponse({"status": "ok", "bot": "srbvoz_red_bot"})
+    return JSONResponse({"status": "ok", "bot": "redvoz-tg-bot"})
 
 
 @app.post("/")

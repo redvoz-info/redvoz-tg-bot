@@ -1,3 +1,4 @@
+import hmac
 import html
 import os
 import time
@@ -7,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 # Часовой пояс Сербии для расчёта расписания и статусов
@@ -77,10 +79,11 @@ SERBIAN_EXTRA_HOLIDAYS = {
     date(2026, 4, 10),
     date(2026, 4, 12),
     date(2026, 4, 13),
-    # 2027 год (Православная Пасха)
+    # 2027 год (Православная Пасха и перенесённый выходной за День труда)
     date(2027, 4, 30),
     date(2027, 5, 2),
     date(2027, 5, 3),
+    date(2027, 5, 4),
 }
 
 # Порядок проверки статусов и их отображаемые префиксы
@@ -586,11 +589,18 @@ async def healthcheck():
 @app.post("/api/webhook")
 @app.post("/{full_path:path}")
 async def telegram_webhook(request: Request, full_path: str = ""):
+    # Опциональная проверка секретного токена Telegram Webhook (если задан TG_WEBHOOK_SECRET)
+    expected_secret = os.environ.get("TG_WEBHOOK_SECRET", "").strip()
+    if expected_secret:
+        received_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+        if not hmac.compare_digest(received_secret, expected_secret):
+            return JSONResponse({"ok": False}, status_code=403)
+
     # Всегда возвращаем HTTP 200 OK, чтобы Telegram не ставил обновления на повтор
     try:
         update = await request.json()
         if isinstance(update, dict):
-            process_update(update)
+            await run_in_threadpool(process_update, update)
     except Exception as exc:
         print(f"Ошибка обработки webhook: {exc}")
     return JSONResponse({"ok": True}, status_code=200)

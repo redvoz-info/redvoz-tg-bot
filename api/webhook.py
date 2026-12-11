@@ -104,6 +104,13 @@ START_DISCLAIMER = (
     "Не является официальным ботом «Srbijavoz» a.d.</i>"
 )
 
+SUPPORT_URL = "https://buymeacoffee.com/avsaraev"
+CONTACT_EMAIL = "redvoz.info@gmail.com"
+FOOTER_ACTION_ROW = [
+    {"text": "☕ Поддержать проект", "url": SUPPORT_URL},
+    {"text": "✉️ Обратная связь", "callback_data": "feedback"},
+]
+
 app = FastAPI(title="redvoz-tg-bot")
 
 
@@ -332,6 +339,7 @@ def build_home_view(
             "inline_keyboard": [
                 [{"text": MODE_TITLES["bg"], "callback_data": "m:bg"}],
                 [{"text": MODE_TITLES["sr"], "callback_data": "m:sr"}],
+                FOOTER_ACTION_ROW,
             ]
         }
         return text, keyboard
@@ -352,7 +360,10 @@ def build_departure_view(
         if include_disclaimer:
             text += f"\n\n{START_DISCLAIMER}"
         keyboard = {
-            "inline_keyboard": [[{"text": "🏠 В начало", "callback_data": "home"}]]
+            "inline_keyboard": [
+                [{"text": "🏠 В начало", "callback_data": "home"}],
+                FOOTER_ACTION_ROW,
+            ]
         }
         return text, keyboard
 
@@ -366,6 +377,9 @@ def build_departure_view(
     if fetch_json("soko_regio"):
         rows.append([{"text": "🏠 В начало", "callback_data": "home"}])
 
+    # Нижний ряд стартового меню: поддержка проекта и обратная связь
+    rows.append(FOOTER_ACTION_ROW)
+
     title = MODE_TITLES.get(mode, MODE_TITLES["bg"])
     text = (
         f"<b>RED VOZ • {title}</b>\n"
@@ -374,6 +388,21 @@ def build_departure_view(
     if include_disclaimer:
         text += f"\n\n{START_DISCLAIMER}"
     return text, {"inline_keyboard": rows}
+
+
+def build_feedback_view() -> tuple[str, dict[str, Any]]:
+    # Экран обратной связи с почтой проекта и возвратом в начало
+    text = (
+        "✉️ Обратная связь\n\n"
+        "Если вы заметили неточность в расписании или хотите предложить улучшение для RED VOZ, "
+        f"напишите на почту проекта:\n{CONTACT_EMAIL}"
+    )
+    keyboard = {
+        "inline_keyboard": [
+            [{"text": "🏠 В начало", "callback_data": "home"}],
+        ]
+    }
+    return text, keyboard
 
 
 def build_arrival_view(
@@ -546,6 +575,11 @@ def handle_callback(callback_query: dict[str, Any]):
     try:
         if action == "home":
             text, markup = build_home_view()
+            edit_message(chat_id, message_id, text, markup)
+            if cb_id:
+                answer_callback(cb_id)
+        elif action == "feedback":
+            text, markup = build_feedback_view()
             edit_message(chat_id, message_id, text, markup)
             if cb_id:
                 answer_callback(cb_id)
